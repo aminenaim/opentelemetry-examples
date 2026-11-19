@@ -1,0 +1,48 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+         endpoint: 0.0.0.0:4317
+      http:
+         endpoint: 0.0.0.0:4318
+
+exporters:
+  datadog:
+    api:
+      key: ${env:DD_API_KEY}
+      site: ${env:DD_SITE}
+  otlp/jaeger:
+    endpoint: jaeger:4317
+    tls:
+      insecure: true
+
+processors:
+  # redact sensitive data from the traces
+  transform/sensitive_data:
+    trace_statements:
+      - set(span.attributes["user.name"], "[REDACTED]") where span.attributes["user.name"] != nil
+      - set(span.attributes["user.email"], "[REDACTED]") where span.attributes["user.email"] != nil
+      - delete_key(span.attributes, "user.id")
+  infraattributes:
+    cardinality: 2
+  batch:
+    timeout: 10s
+  cumulativetodelta:
+connectors:
+  datadog/connector:
+    traces:
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [infraattributes, transform/sensitive_data, batch]
+      exporters: [datadog/connector, datadog, otlp/jaeger]
+    metrics:
+      receivers: [otlp, datadog/connector]
+      processors: [infraattributes, batch, cumulativetodelta]
+      exporters: [datadog]
+    logs:
+      receivers: [otlp]
+      processors: [infraattributes, batch]
+      exporters: [datadog]

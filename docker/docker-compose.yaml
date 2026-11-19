@@ -1,0 +1,45 @@
+services:
+  api:
+    depends_on:
+      datadog-agent:
+        condition: service_healthy
+    image: ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen:v0.152.0
+    command:
+      - traces
+      - --otlp-endpoint=datadog-agent:4318
+      - --otlp-http
+      - --otlp-insecure
+      - --rate=3
+      - --duration=10m
+      - --service=api
+      - '--otlp-attributes=deployment.environment.name="dev"'
+      - '--otlp-attributes=service.version="1.0.0"'
+      # adding sensitive data to the traces
+      - '--telemetry-attributes=user.name="John Doe"'
+      - '--telemetry-attributes=user.email="john.doe@example.com"'
+      - '--telemetry-attributes=user.id="1234567890"'
+
+  datadog-agent:
+    image: public.ecr.aws/datadog/agent:latest-full
+    environment:
+      DD_API_KEY: ${DD_API_KEY}
+      DD_SITE: datadoghq.com
+      DD_OTELCOLLECTOR_ENABLED: "true"
+      DD_APM_ENABLED: "true"
+    ports:
+      - "8126:8126"
+      - "4317:4317" # otlp grpc
+      - "4318:4318" # otlp http
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /proc/:/host/proc/:ro
+      - /sys/fs/cgroup/:/host/sys/fs/cgroup:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - ./otel-config.yaml:/etc/datadog-agent/otel-config.yaml:ro
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.76.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"
