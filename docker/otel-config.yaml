@@ -41,8 +41,8 @@ service:
     metrics:
       receivers: [otlp, datadog/connector]
       processors: [infraattributes, batch, cumulativetodelta]
-      exporters: [datadog]
+      exporters: [datadog, otlp/jaeger]
     logs:
       receivers: [otlp]
       processors: [infraattributes, batch]
-      exporters: [datadog]
+      exporters: [datadog, otlp/jaeger]
