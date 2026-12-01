@@ -1,0 +1,51 @@
+services:
+
+  worker:
+    build: ./app
+    ports:
+      - "8000:8000"
+    environment:
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_RESOURCE_ATTRIBUTES=service.name=worker,service.version=1.0.0,deployment.environment=development
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=otlp
+      - OTEL_LOGS_EXPORTER=otlp
+      - OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED=true
+
+  traffic-generator:
+    image: curlimages/curl:latest
+    depends_on:
+      - worker
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          curl --fail --silent --show-error --max-time 5 http://worker:8000/
+          sleep 1
+        done
+  
+  otel-collector:
+    user: "0:0"
+    image: otel/opentelemetry-collector-contrib:0.166.0
+    environment:
+      - DD_API_KEY=${DD_API_KEY}
+      - DD_SITE=datadoghq.com
+      - OTEL_RESOURCE_ATTRIBUTES=host.name=${HOSTNAME}
+    ports:
+      - "4318:4318"
+      - "4317:4317"
+      - "8888:8888" # prometheus metrics endpoint
+      - "13133:13133" # health check endpoint
+    volumes:
+      - ./otel-config.yaml:/etc/otel/config.yaml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /:/hostfs:ro
+    command: ["--config", "/etc/otel/config.yaml"]
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.76.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:16686:16686"
