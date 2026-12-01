@@ -1,10 +1,81 @@
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
 receivers:
   otlp:
     protocols:
       grpc:
-         endpoint: 0.0.0.0:4317
+        endpoint: 0.0.0.0:4317
       http:
-         endpoint: 0.0.0.0:4318
+        endpoint: 0.0.0.0:4318
+
+  docker_stats:
+    endpoint: unix:///var/run/docker.sock
+    collection_interval: 10s
+    metrics:
+      container.blockio.io_service_bytes_recursive:
+        enabled: true
+      container.blockio.io_serviced_recursive:
+        enabled: true
+      container.cpu.usage.system:
+        enabled: true
+      container.cpu.throttling_data.periods:
+        enabled: true
+      container.cpu.throttling_data.throttled_periods:
+        enabled: true
+      container.cpu.throttling_data.throttled_time:
+        enabled: true
+      container.memory.rss:
+        enabled: true
+      container.memory.hierarchical_memory_limit:
+        enabled: true
+      container.uptime:
+        enabled: true
+
+  hostmetrics:
+    root_path: /hostfs
+    collection_interval: 10s
+    scrapers:
+      paging:
+        metrics:
+          system.paging.utilization:
+            enabled: true
+      cpu:
+        metrics:
+          system.cpu.utilization:
+            enabled: true
+      disk:
+      filesystem:
+        metrics:
+          system.filesystem.utilization:
+            enabled: true
+      load:
+      memory:
+      network:
+      processes:
+
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: otelcol
+          scrape_interval: 10s
+          static_configs:
+            - targets: ["127.0.0.1:8888"]
+
+processors:
+  resource_detection:
+    detectors: [env]
+    timeout: 2s
+    override: false
+  cumulativetodelta: {}
+  batch:
+    timeout: 10s
+    send_batch_size: 256
+
+connectors:
+  datadog/connector:
+    traces:
 
 exporters:
   datadog:
@@ -18,28 +89,29 @@ exporters:
   debug:
     verbosity: detailed
 
-processors:
-  infraattributes:
-    allow_hostname_override: true
-    cardinality: 2
-  batch:
-    timeout: 10s
-  cumulativetodelta:
-connectors:
-  datadog/connector:
-    traces:
-
 service:
+  extensions: [health_check]
+  telemetry:
+      metrics:
+        level: normal
+        readers:
+          - pull:
+              exporter:
+                prometheus:
+                  host: 0.0.0.0
+                  port: 8888
+                  without_type_suffix: true
+                  without_units: true
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [infraattributes, batch]
-      exporters: [datadog/connector, datadog, otlp/jaeger, debug]
+      processors: [resource_detection, batch]
+      exporters: [datadog/connector, datadog, otlp/jaeger]
     metrics:
-      receivers: [otlp, datadog/connector]
-      processors: [infraattributes, batch, cumulativetodelta]
+      receivers: [otlp, docker_stats, hostmetrics, prometheus, datadog/connector]
+      processors: [resource_detection, cumulativetodelta, batch]
       exporters: [datadog]
     logs:
       receivers: [otlp]
-      processors: [infraattributes, batch]
+      processors: [resource_detection, batch]
       exporters: [datadog]
