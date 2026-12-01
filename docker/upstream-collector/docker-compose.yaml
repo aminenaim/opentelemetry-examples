@@ -7,11 +7,10 @@ services:
     environment:
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
       - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
-      - OTEL_RESOURCE_ATTRIBUTES=service.name=worker,service.version=1.0.0,deployment.environment=development
+      - OTEL_RESOURCE_ATTRIBUTES=service.name=worker,service.version=1.0.0,deployment.environment=dev
       - OTEL_TRACES_EXPORTER=otlp
       - OTEL_METRICS_EXPORTER=otlp
       - OTEL_LOGS_EXPORTER=otlp
-      - OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED=true
 
   traffic-generator:
     image: curlimages/curl:latest
@@ -32,6 +31,8 @@ services:
       - DD_API_KEY=${DD_API_KEY}
       - DD_SITE=datadoghq.com
       - OTEL_RESOURCE_ATTRIBUTES=host.name=${HOSTNAME}
+      - SECONDARY_EXPORTER_ENDPOINT=http://jaeger:4318
+      # - DATADOG_PROXY_URL=http://your-proxy-url
     ports:
       - "4318:4318"
       - "4317:4317"

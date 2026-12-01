@@ -1,6 +1,13 @@
 extensions:
   health_check:
     endpoint: 0.0.0.0:13133
+  datadog:
+    api:
+      key: ${env:DD_API_KEY}
+      site: ${env:DD_SITE}
+    deployment_type: daemonset
+    installation_method: docker
+    # proxy_url: ${env:PROXY_URL}
 
 receivers:
   otlp:
@@ -14,23 +21,21 @@ receivers:
     endpoint: unix:///var/run/docker.sock
     collection_interval: 10s
     metrics:
-      container.blockio.io_service_bytes_recursive:
+      container.network.io.usage.rx_packets:
         enabled: true
-      container.blockio.io_serviced_recursive:
+      container.network.io.usage.tx_packets:
         enabled: true
       container.cpu.usage.system:
         enabled: true
-      container.cpu.throttling_data.periods:
-        enabled: true
-      container.cpu.throttling_data.throttled_periods:
-        enabled: true
-      container.cpu.throttling_data.throttled_time:
+      container.cpu.usage.total:
         enabled: true
       container.memory.rss:
         enabled: true
-      container.memory.hierarchical_memory_limit:
+      container.blockio.io_serviced_recursive:
         enabled: true
       container.uptime:
+        enabled: true
+      container.memory.hierarchical_memory_limit:
         enabled: true
 
   hostmetrics:
@@ -69,6 +74,11 @@ processors:
     timeout: 2s
     override: false
   cumulativetodelta: {}
+  deltatorate:
+    metrics:
+      - container.cpu.usage.total
+      - container.cpu.usage.usermode
+      - container.cpu.usage.kernelmode
   batch:
     timeout: 10s
     send_batch_size: 256
@@ -83,14 +93,12 @@ exporters:
       key: ${env:DD_API_KEY}
       site: ${env:DD_SITE}
   otlp/jaeger:
-    endpoint: jaeger:4317
+    endpoint: ${env:SECONDARY_EXPORTER_ENDPOINT}
     tls:
       insecure: true
-  debug:
-    verbosity: detailed
 
 service:
-  extensions: [health_check]
+  extensions: [health_check, datadog]
   telemetry:
       metrics:
         level: normal
@@ -109,7 +117,7 @@ service:
       exporters: [datadog/connector, datadog, otlp/jaeger]
     metrics:
       receivers: [otlp, docker_stats, hostmetrics, prometheus, datadog/connector]
-      processors: [resource_detection, cumulativetodelta, batch]
+      processors: [resource_detection, cumulativetodelta, deltatorate, batch]
       exporters: [datadog]
     logs:
       receivers: [otlp]
